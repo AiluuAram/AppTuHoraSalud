@@ -1,5 +1,6 @@
 package com.example.apptuhorasalud;
 
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.util.Log;
@@ -104,20 +105,46 @@ public class UpdateIngresoStockActivity extends AppCompatActivity {
             IIngresoStockRepository ingresoRepo = new IngresoStockRepositoryImpl(db.ingresoStockDao());
             IMedicineRepository medicineRepo = new MedicineRepositoryImpl(db.medicineDao());
 
+            // Busco el medicamento y su stock actual
+            List<Medicine> medicines = medicineRepo.getMedicinesByUserId(userId).join();
+            Medicine medicamento = null;
+            for (Medicine m : medicines) {
+                if (m.getId() == medicamentoId) {
+                    medicamento = m;
+                    break;
+                }
+            }
+
+            // VALIDACIÓN (regla de negocio): simulo cómo quedaría el stock con la nueva cantidad.
+            // Si quedaría negativo, es porque esas unidades ya se consumieron -> no se permite modificar.
+            if (medicamento != null) {
+                int stockSimulado = medicamento.getQuantity() - cantidadVieja + cantidadNueva;
+                if (stockSimulado < 0) {
+                    final int stockActual = medicamento.getQuantity();
+                    runOnUiThread(() -> {
+                        new AlertDialog.Builder(this)
+                                .setTitle("No se puede modificar")
+                                .setMessage("No se puede reducir este ingreso a " + cantidadNueva
+                                        + " unidad(es) porque ya se consumieron unidades. "
+                                        + "El stock actual (" + stockActual + ") no alcanza para el cambio, "
+                                        + "y el stock no puede quedar en negativo.")
+                                .setPositiveButton("Entendido", null)
+                                .show();
+                    });
+                    return; // cortamos: no se modifica nada
+                }
+            }
+
+            // Pasó la validación: actualizo el ingreso y ajusto el stock
             IngresoStock ingresoActualizado = new IngresoStock(
                     ingresoId, medicamentoId, medicamentoNombre, cantidadNueva, fecha, userId, false);
             ingresoRepo.updateIngreso(ingresoActualizado).join();
 
-            List<Medicine> medicines = medicineRepo.getMedicinesByUserId(userId).join();
-            for (Medicine m : medicines) {
-                if (m.getId() == medicamentoId) {
-                    int nuevoStock = m.getQuantity() - cantidadVieja + cantidadNueva;
-                    if (nuevoStock < 0) nuevoStock = 0;
-                    m.setQuantity(nuevoStock);
-                    medicineRepo.updateMedicine(m).join();
-                    Log.d("DB", "Ingreso editado. Nuevo stock de " + m.getName() + ": " + nuevoStock);
-                    break;
-                }
+            if (medicamento != null) {
+                int nuevoStock = medicamento.getQuantity() - cantidadVieja + cantidadNueva;
+                medicamento.setQuantity(nuevoStock);
+                medicineRepo.updateMedicine(medicamento).join();
+                Log.d("DB", "Ingreso editado. Nuevo stock de " + medicamento.getName() + ": " + nuevoStock);
             }
 
             runOnUiThread(() -> {

@@ -18,6 +18,8 @@ import com.example.apptuhorasalud.infrastructure.data.AppDatabase;
 import com.example.apptuhorasalud.infrastructure.repository.MedicineRepositoryImpl;
 import com.example.apptuhorasalud.utils.FormUtils;
 
+import java.util.List;
+
 public class InsertMedicineActivity extends AppCompatActivity {
 
     private EditText inputMedicineName, inputQuantity, inputStockMinimo;
@@ -119,6 +121,16 @@ public class InsertMedicineActivity extends AppCompatActivity {
         new Thread(() -> {
             AppDatabase db = Room.databaseBuilder(getApplicationContext(), AppDatabase.class, DB_NAME).build();
             IMedicineRepository repo = new MedicineRepositoryImpl(db.medicineDao());
+
+            // VALIDACIÓN: no permitir un medicamento duplicado (mismo nombre por usuario, sin distinguir mayúsculas)
+            List<Medicine> existentes = repo.getMedicinesByUserId(userId).join();
+            for (Medicine m : existentes) {
+                if (m.getName() != null && m.getName().trim().equalsIgnoreCase(medicineName)) {
+                    runOnUiThread(() ->
+                            FormUtils.showError(this, "Ese medicamento ya existe", inputMedicineName));
+                    return; // no se guarda el duplicado
+                }
+            }
 
             repo.addMedicine(medicine).join();
             Log.d("DB", "Medicamento guardado: " + medicine.getName() + " - Cantidad: " + medicine.getQuantity() + " - Mínimo: " + medicine.getStockMinimo());

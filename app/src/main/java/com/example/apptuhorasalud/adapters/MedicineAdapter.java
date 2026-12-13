@@ -1,5 +1,6 @@
 package com.example.apptuhorasalud.adapters;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.view.LayoutInflater;
@@ -62,9 +63,18 @@ public class MedicineAdapter extends RecyclerView.Adapter<MedicineAdapter.Medici
         });
 
         holder.btnDeleteMedicine.setOnClickListener(v -> {
-            repo.softDeleteMedicine(medicine);
-            medicineList.remove(medicine);
-            notifyDataSetChanged();
+            Context context = holder.itemView.getContext();
+            new AlertDialog.Builder(context)
+                    .setTitle("Eliminar medicamento")
+                    .setMessage("¿Seguro que querés eliminar \"" + medicine.getName()
+                            + "\"? Ya no aparecerá en tu lista.")
+                    .setPositiveButton("Eliminar", (dialog, which) -> {
+                        repo.softDeleteMedicine(medicine);
+                        medicineList.remove(medicine);
+                        notifyDataSetChanged();
+                    })
+                    .setNegativeButton("Cancelar", null)
+                    .show();
         });
 
         // Registrar ingreso para ESTE medicamento (HU-LIS-01, criterio 6)

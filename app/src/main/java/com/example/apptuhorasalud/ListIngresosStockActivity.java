@@ -176,17 +176,38 @@ public class ListIngresosStockActivity extends AppCompatActivity {
             IIngresoStockRepository ingresoRepo = new IngresoStockRepositoryImpl(db.ingresoStockDao());
             IMedicineRepository medicineRepo = new MedicineRepositoryImpl(db.medicineDao());
 
-            ingresoRepo.softDeleteIngreso(ingreso).join();
-
+            // Busco el medicamento del ingreso y su stock actual
             List<Medicine> medicines = medicineRepo.getMedicinesByUserId(userId).join();
+            Medicine medicamento = null;
             for (Medicine m : medicines) {
                 if (m.getId() == ingreso.getMedicamentoId()) {
-                    int nuevoStock = m.getQuantity() - ingreso.getCantidad();
-                    if (nuevoStock < 0) nuevoStock = 0;
-                    m.setQuantity(nuevoStock);
-                    medicineRepo.updateMedicine(m).join();
+                    medicamento = m;
                     break;
                 }
+            }
+
+            // VALIDACIÓN (regla de negocio): si al anular el stock quedaría negativo,
+            // esas unidades ya fueron consumidas -> no se permite anular
+            if (medicamento != null && (medicamento.getQuantity() - ingreso.getCantidad()) < 0) {
+                final int stockActual = medicamento.getQuantity();
+                runOnUiThread(() -> {
+                    new AlertDialog.Builder(this)
+                            .setTitle("No se puede anular")
+                            .setMessage("No se puede anular este ingreso de " + ingreso.getCantidad()
+                                    + " unidad(es) porque ya fueron consumidas. "
+                                    + "El stock actual (" + stockActual + ") es menor a la cantidad del ingreso, "
+                                    + "y el stock no puede quedar en negativo.")
+                            .setPositiveButton("Entendido", null)
+                            .show();
+                });
+                return; // cortamos: no se anula ni se toca el stock
+            }
+
+            // Pasó la validación: anulo (baja lógica) y descuento del stock
+            ingresoRepo.softDeleteIngreso(ingreso).join();
+            if (medicamento != null) {
+                medicamento.setQuantity(medicamento.getQuantity() - ingreso.getCantidad());
+                medicineRepo.updateMedicine(medicamento).join();
             }
 
             runOnUiThread(() -> {
